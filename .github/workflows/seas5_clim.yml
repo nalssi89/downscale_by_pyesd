@@ -1,0 +1,43 @@
+# SEAS5 운영 전망에 필요한 기후값 파일 models/clim_init{mm}.nc 를 만들어 main에 올린다 (초기화 달별 재예보만 CDS에서 받음).
+# 필요 secret: CDSAPI_KEY. CDS는 계정당 1건씩 순차 처리하므로 달마다 차례로 실행한다.
+name: SEAS5 기후값 파일 만들기
+on:
+  workflow_dispatch:
+    inputs:
+      inits:
+        description: "초기화 달 (쉼표 구분, 예: 12,1)"
+        required: true
+        default: "12,1"
+permissions:
+  contents: write
+concurrency:
+  group: seas5-clim
+  cancel-in-progress: false
+jobs:
+  clim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r training/requirements-train.txt
+      - name: SEAS5 재예보 내려받기 (CDS, 순차)
+        env:
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+        run: python seas5_monthly/get_cds.py data/cds --only seas5 --no-fc --workers 1 --init "${{ github.event.inputs.inits }}"
+      - name: 기후값 파일 만들기
+        env:
+          CDS_DIR: data/cds
+        run: python seas5_monthly/make_clim.py --init "${{ github.event.inputs.inits }}"
+      - name: main에 올리기
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seas5_monthly/models/clim_init*.nc
+          git diff --cached --quiet && { echo "바뀐 파일 없음"; exit 0; }
+          git commit -q -m "seas5: 운영용 기후값 clim_init(${{ github.event.inputs.inits }}) 생성 (재예보 1993~2016)"
+          git pull -q --rebase origin main
+          git push origin HEAD:main

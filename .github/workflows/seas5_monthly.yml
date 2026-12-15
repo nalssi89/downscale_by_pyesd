@@ -15,7 +15,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360   # CDS 대기열이 밀리는 날 대비 (GitHub 호스트 러너 최대 6시간)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
